@@ -1,0 +1,469 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+
+\title{Homework 2\\Network Dynamics and Learning}
+\author{
+Alessandro Casadei (s349386)
+}\date{}
+
+\begin{document}
+
+\maketitle
+
+\section*{Collaboration Statement}
+
+This 2026--27 submission is by Alessandro Casadei. The 2025--26 Homework 2
+implementation and report, developed with Gabriele Adorni, were used as a
+baseline for reusable simulation structure. The networks, analyses,
+experiments, and report were updated for the 2026--27 assignment.
+
+\section{Introduction}
+
+This report studies the three networks in the 2026--27 Homework II.
+Problem 1 analyzes discrete-time French--DeGroot and Friedkin--Johnsen
+opinion dynamics on a seven-node graph. Problem 2 studies a closed
+continuous-time random walk from single-particle, particle, and
+node-count perspectives. Problem 3 studies a cyclic open network with
+proportional and fixed service rates. Matrices use the row-source,
+column-destination convention throughout. The numerical estimates below
+come from seeded simulations; analytical predictions are derived
+independently from the specified matrices.
+
+\section{Problem 1: Opinion dynamics on a seven-node graph}
+
+\subsection*{Model and simulation setup}
+
+Figure 1 of the 2026--27 assignment defines seven nodes with unit-weight
+directed edges. With rows as sources and columns as destinations, its weight
+matrix and normalized opinion matrix are
+\[
+W=\begin{pmatrix}
+0&1&1&0&0&0&0\\
+0&0&1&0&0&0&0\\
+1&0&0&1&0&0&0\\
+1&0&0&0&1&0&1\\
+0&0&0&0&0&1&1\\
+0&0&0&0&0&0&1\\
+0&0&0&1&1&0&0
+\end{pmatrix},
+\qquad
+P=\operatorname{diag}(W\mathbf 1)^{-1}W.
+\]
+Thus the outgoing degrees are $(2,1,2,3,2,1,2)$. In the first three parts
+the discrete-time French--DeGroot update is $x(t+1)=Px(t)$; each edge-removal
+case is normalized again after removing the specified edges. The experiments
+use two independent initial vectors drawn uniformly from $[-2,2]^7$ with
+seed $20260705$. Trajectories are shown through $t=120$; Part (e), which
+converges more slowly, is shown through $t=600$. Exact predictions and
+simulated final states are recorded in
+\texttt{hw2/results/problem1\_2026\_27\_summary.csv}.
+
+\subsection*{Part (a): consensus on the original graph}
+
+The graph is strongly connected. It is also aperiodic: for example, it
+contains cycles of lengths two and three. The unique stationary row vector
+of $P$ is
+\[
+\pi^\top=\frac1{33}(4,2,4,6,6,3,8),\qquad \pi^\top P=\pi^\top.
+\]
+Consequently $P^t\to\mathbf 1\pi^\top$ and every initial condition converges
+to the consensus value $\pi^\top x(0)$. For the two seeded samples this value
+is $0.4361287858$ and $-0.5624029565$, respectively. At iteration 120 the
+largest absolute differences between any simulated opinion and its predicted
+consensus are $5.8\times10^{-15}$ and $3.2\times10^{-15}$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\linewidth]{hw2/figures/problem1_a_1.png}
+\caption{French--DeGroot consensus on the original seven-node graph for the
+first seeded initial condition. The dashed line is $\pi^\top x(0)$.}
+\label{fig:p1a-consensus}
+\end{figure}
+
+\subsection*{Part (b): removing $(3,4)$ and $(7,4)$}
+
+After these removals, $\{1,2,3\}$ and $\{5,6,7\}$ are separate terminal
+strongly connected components. Each is aperiodic and has within-component
+stationary weights $(2,1,2)/5$. Define
+\[
+L=\frac{2x_1(0)+x_2(0)+2x_3(0)}5,\qquad
+R=\frac{2x_5(0)+x_6(0)+2x_7(0)}5.
+\]
+The limit is
+\[
+x(\infty)=(L,L,L,(L+2R)/3,R,R,R).
+\]
+Node 4 gives equal weight to its three remaining outgoing neighbors
+$1,5,7$, so its limit is $L/3+2R/3$. Its own initial opinion is forgotten;
+the initial opinions at nodes $1,2,3,5,6,7$ matter. For the first sample,
+$(L,x_4(\infty),R)=(1.1290600708,0.2226310494,-0.2305834614)$.
+The largest simulation error against this prediction at $t=120$ is below
+$5\times10^{-16}$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\linewidth]{hw2/figures/problem1_b_1.png}
+\caption{Two terminal consensus classes and the intermediate limit at
+node 4 after the Part (b) edge removals.}
+\label{fig:p1b-classes}
+\end{figure}
+
+\subsection*{Part (c): removing $(4,1)$, $(5,7)$, and $(7,5)$}
+
+For this separate modification of the original graph, nodes $1,2,3$ are
+transient and $\{4,5,6,7\}$ is the sole terminal component. The terminal
+component has period two: its cyclic classes are $\{4,6\}$ and $\{5,7\}$.
+Let
+\[
+A=\frac{2x_4(0)+x_6(0)}3,\qquad
+B=\frac{x_5(0)+2x_7(0)}3.
+\]
+At even times, opinions at nodes $4,6$ approach $A$ and those at nodes
+$5,7$ approach $B$; at odd times the two values swap. The transient nodes
+inherit the same period-two forcing. In the first seeded run,
+$A=0.8942556543$ and $B=-0.5609952226$, so the trajectory does not
+converge. Its even-time limit at nodes $1,2,3$ is approximately
+$(0.1666302158,0.5304429351,-0.1971825034)$; the odd-time limit swaps
+the last two entries. These limits are obtained from the fixed-point
+equation for $P^2$ with the terminal values prescribed.
+
+Convergence is possible when $A=B$: both terminal cyclic classes then have
+the same limit, and all transient nodes converge to it as well. A second
+simulation keeps the first three sampled opinions and sets
+$x_4(0)=x_5(0)=x_6(0)=x_7(0)=0.5$; all seven opinions converge to $0.5$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\linewidth]{hw2/figures/problem1_c_periodic.png}
+\caption{Period-two asymptotic behavior for a generic initial condition in
+Part (c). The dashed lines mark the terminal phase values $A$ and $B$.}
+\label{fig:p1c-periodic}
+\end{figure}
+
+\subsection*{Parts (d)--(e): Friedkin--Johnsen dynamics}
+
+These parts use the graph from Part (c), the innate-opinion vector
+\[
+y=(1,0,-1,1,0,2,-1),
+\]
+and
+\[
+x(t+1)=\operatorname{diag}(\alpha)y+
+\bigl(I-\operatorname{diag}(\alpha)\bigr)Px(t).
+\]
+For Part (d), $\alpha_i=0.2$ at every node. The linear part is $0.8P$,
+a contraction in the maximum norm, so the underlying graph's periodicity
+produces only damped oscillations. Every initial state converges to the
+unique fixed point
+\[
+x^*=\bigl(I-0.8P\bigr)^{-1}(0.2y)
+ \approx(0.246170,0.051300,0.064124,0.414141,
+         0.404040,0.505051,0.131313).
+\]
+The two seeded trajectories agree with this point to within
+$5\times10^{-12}$ by iteration 120.
+
+For Part (e), only node 6 is stubborn, with $\alpha_6=0.3$. Every node has
+a directed path to node 6 in the graph from Part (c); its stubborn input
+therefore eventually influences every opinion. The unique fixed point is
+\[
+x^*=2\mathbf 1.
+\]
+The value of $\alpha_6$ changes the convergence rate, while the sole innate
+opinion that determines this limit is $y_6=2$. In contrast, the limit in
+Part (d) combines all seven innate opinions and is generally not a
+consensus. The two Part (e) simulations are within $7\times10^{-15}$ of
+$2\mathbf 1$ at iteration 600.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\linewidth]{hw2/figures/problem1_1d_1.png}
+\caption{Friedkin--Johnsen convergence with $\alpha_i=0.2$ at every node.
+Dashed lines show the fixed-point opinions.}
+\label{fig:p1d-fj}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\linewidth]{hw2/figures/problem1_1e_1.png}
+\caption{Friedkin--Johnsen convergence to opinion 2 when only node 6 is
+stubborn.}
+\label{fig:p1e-fj}
+\end{figure}
+
+\section{Problem 2: Closed continuous-time random-walk network}
+
+\subsection*{Model and single-particle return time}
+
+The node order is $(o,a,b,c,d)$. The 2026--27 transition-rate matrix is
+\[
+\Lambda=\begin{pmatrix}
+0&1&1/2&0&0\\
+0&0&1/2&1&0\\
+1/3&0&0&1&0\\
+0&0&0&0&3/2\\
+1&0&0&1/2&0
+\end{pmatrix}.
+\]
+Its exit rates are $\omega=\Lambda\mathbf 1=(3/2,3/2,4/3,3/2,3/2)$.
+A particle at node $i$ waits an $\operatorname{Exp}(\omega_i)$ holding
+time, then selects $j$ with probability $P_{ij}=\Lambda_{ij}/\omega_i$.
+The embedded jump-chain matrix is
+\[
+P=\begin{pmatrix}
+0&2/3&1/3&0&0\\
+0&0&1/3&2/3&0\\
+1/4&0&0&3/4&0\\
+0&0&0&0&1\\
+2/3&0&0&1/3&0
+\end{pmatrix}.
+\]
+For Parts (a)--(b), a return time starts when a particle enters $a$,
+includes its initial holding time there, and ends on its next entrance
+to $a$ after departure. The generator is
+$Q=\Lambda-\operatorname{diag}(\omega)$. Solving
+$\pi^\top Q=0$ and $\pi^\top\mathbf 1=1$ gives the continuous-time
+stationary distribution
+\[
+\pi=\left(\frac8{39},\frac{16}{117},\frac5{39},
+          \frac{31}{117},\frac{31}{117}\right).
+\]
+Visits to $a$ start at stationary rate $\pi_a\omega_a=8/39$.
+The theoretical mean duration of a departure-and-return cycle is
+therefore
+\[
+\mathbb E_a[T_a^+]=\frac1{\pi_a\omega_a}=\frac{39}{8}=4.875.
+\]
+Using 20,000 independent return simulations with seed 20262721 gives
+mean $4.8493$, standard error $0.0242$, and a 95\% interval
+$[4.8018,4.8967]$, which contains the theoretical value.
+
+\subsection*{Part (c): particle perspective}
+
+All $N=100$ particles start at $a$ and move independently with the
+holding and routing rules above. For each of 500 independent batches,
+we recorded the mean first return time of the 100 particles; seed
+20262722 controls the experiment. The mean of batch means is $4.8874$,
+with standard error $0.0159$ and a 95\% interval
+$[4.8563,4.9186]$. It agrees with the single-particle estimate and
+theory because adding independent particles does not change any one
+particle's transition law. Averaging over particles reduces uncertainty;
+it does not alter the expected return time.
+
+\subsection*{Part (d): node perspective}
+
+The state is now the count vector $n(t)$, initially
+$(0,100,0,0,0)$. At node $i$, departures occur at total rate
+$n_i(t)\omega_i$; each departure is routed according to row $i$ of
+$P$. We simulated 200 independent systems to $T=60$ with seed
+20262723. The table compares their mean counts at the endpoint with
+$N\pi$:
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Node & Mean count at $T=60$ & Standard error & $100\pi_i$\\
+\midrule
+$o$ & 20.855 & 0.299 & 20.513\\
+$a$ & 13.690 & 0.225 & 13.675\\
+$b$ & 12.730 & 0.252 & 12.821\\
+$c$ & 26.795 & 0.309 & 26.496\\
+$d$ & 25.930 & 0.329 & 26.496\\
+\bottomrule
+\end{tabular}
+\end{center}
+All runs conserve exactly 100 particles. The time-60 averages are
+close to the stationary expected counts; remaining differences reflect
+finite-horizon and Monte Carlo variation. The relevant distribution is
+the continuous-time $\pi$, since node occupancy depends on holding
+times. The stationary distribution of the embedded jump chain would
+weight visits rather than time spent in nodes and is not appropriate for
+this comparison.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\linewidth]{hw2/figures/problem2_node_counts_over_time.png}
+\caption{Mean node counts over 200 node-perspective runs with 100 particles
+initially at $a$.}
+\label{fig:p2-counts}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\linewidth]{hw2/figures/problem2_stationary_distribution_comparison.png}
+\caption{Time-60 mean counts against the continuous-time stationary
+expectation $100\pi$.}
+\label{fig:p2-stationary}
+\end{figure}
+
+\section{Problem 3: Cyclic open network}
+
+\subsection*{Model and traffic equations}
+
+In node order $(o,a,b,c,d)$, the 2026--27 open-network matrix is
+\[
+\Lambda_{\rm open}=\begin{pmatrix}
+0&3/2&3/2&0&0\\
+0&0&0&1&1\\
+0&0&0&1&0\\
+0&1/2&0&0&1\\
+0&0&0&0&0
+\end{pmatrix}.
+\]
+External particles arrive at $o$ as a Poisson process of rate
+$\lambda$. Nodes $o,a,b,c$ route departures by their normalized rows.
+Node $d$ removes particles at service rate $\omega_d=2$. Thus
+$\omega=(3,2,1,3/2,2)$ and the routing from $c$ is one-third to $a$
+and two-thirds to $d$. This feedback creates a cycle but every
+particle still has a route to exit.
+
+Let $v_i$ denote the mean traffic through node $i$ per unit time,
+including repeat visits. Solving
+$v=\lambda e_o+P^\top v$ gives
+\[
+v=\lambda(1,4/5,1/2,9/10,1).
+\]
+In the proportional-rate model, node $i$ serves at rate
+$\omega_i n_i(t)$. In the fixed-rate model it serves at rate
+$\omega_i$ whenever nonempty.
+
+\subsection*{Part (a): proportional service}
+
+We simulated $\lambda=100$ for $T=60$ from empty queues with seed
+20260904. The final counts of this one run are
+$(30,38,52,60,54)$. Because each particle receives its own
+exponential service clock, this is an open infinite-server network.
+For finite $\lambda$ the expected total lifetime of an entering
+particle is finite: the routing chain is transient and all service
+rates are positive. The stationary mean counts are
+$v_i/\omega_i$, which at $\lambda=100$ equal
+\[
+(100/3,40,50,60,50).
+\]
+The observed counts are of that order. Service capacity grows with
+occupancy, so there is \emph{no finite critical input rate}; every
+finite $\lambda$ has a stable stationary regime, although mean
+occupancy grows proportionally with $\lambda$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\linewidth]{hw2/figures/problem3_proportional_lambda100.png}
+\caption{One proportional-rate trajectory for $\lambda=100$ and $T=60$.}
+\label{fig:p3-proportional}
+\end{figure}
+
+\subsection*{Part (b): fixed service and the stability threshold}
+
+We simulated a fixed-rate system with $\lambda=3/2$ for $T=3000$
+from empty queues, seed 20260905. This one trajectory ends with counts
+$(2,0,9,4,8)$. These finite endpoint counts illustrate the
+subcritical regime; a single endpoint is not itself a stability proof.
+
+A fixed-rate queue is stable only when its traffic intensity is below
+one, that is, $v_i<\omega_i$ at every node. The bounds on $\lambda$
+from nodes $(o,a,b,c,d)$ are respectively
+\[
+3,\qquad \frac52,\qquad 2,\qquad \frac53,\qquad 2.
+\]
+Hence the maximal stable input rate, understood as a supremum, is
+\[
+\lambda^*=\frac53.
+\]
+Node $c$ is the first bottleneck. At the threshold its load equals
+its capacity, so strict stability requires $\lambda<5/3$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\linewidth]{hw2/figures/problem3_fixed_lambda1_5.png}
+\caption{One fixed-rate trajectory for $\lambda=3/2$ and $T=3000$.}
+\label{fig:p3-fixed}
+\end{figure}
+
+We also simulated $\lambda=1.75$, slightly above $5/3$, for
+$T=3000$ across 12 independent runs with seed 20260906. The
+average final count at $c$ is $157.5$, and its average fitted slope
+over the second half of the trajectories is $0.0526$ particles per
+time unit. The other four fitted slopes have magnitude below $0.0004$.
+Thus only $c$ grows in this near-threshold experiment.
+
+This behavior follows from saturated flow balance. Once $c$ is
+persistently busy, it sends particles to $a$ at rate $1/2$ and to
+$d$ at rate $1$. Nodes $a$ and $b$ remain below capacity near the
+threshold, so arrivals to $c$ occur at rate
+$3\lambda/4+1/4$. Its predicted drift at $\lambda=1.75$ is
+$3(1.75)/4+1/4-3/2=0.0625$. The remaining arrival rates are below
+their respective service rates. The measured slope is close to this
+prediction, allowing for finite-time and stochastic variation.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\linewidth]{hw2/figures/problem3_fixed_above_threshold.png}
+\caption{Mean node counts over 12 fixed-rate runs at $\lambda=1.75$.
+Queue $c$ grows while the other queues remain bounded.}
+\label{fig:p3-above}
+\end{figure}
+
+Finally, let $p$ be the fraction of departures from $c$ sent back
+to $a$, with $\omega_c=3/2$ fixed. Traffic balance gives
+\[
+v_o=\lambda,\quad
+v_a=\frac{1+p}{2-p}\lambda,\quad
+v_b=\frac{\lambda}{2},\quad
+v_c=\frac{3}{2(2-p)}\lambda,\quad
+v_d=\lambda.
+\]
+For $0\le p\le1$, the critical bound is
+$\lambda^*(p)=2-p$. It is maximized at
+\[
+p=0,\qquad \lambda^*_{\rm optimized}=2.
+\]
+Sending all departures from $c$ to $d$ removes feedback. At this
+optimum, nodes $b$, $c$, and $d$ reach their capacities together as
+$\lambda\uparrow2$.
+
+\section{Conclusion}
+
+The seven-node opinion graph reaches French--DeGroot consensus when
+left intact, separates into two limiting opinion classes under the
+first edge removal, and exhibits period-two behavior under the second.
+Friedkin--Johnsen stubbornness removes persistent oscillation; a
+single stubborn node 6 drives all opinions to 2. In the closed network,
+single-particle and many-particle return simulations agree with the
+theoretical mean $39/8$, and the node-count simulation approaches
+$100\pi$. In the cyclic open network, proportional service remains
+stable for every finite input rate, while fixed service has critical
+rate $5/3$ with node $c$ as the first bottleneck. Routing all of $c$'s
+departures to $d$ raises that critical rate to 2.
+
+\appendix
+\section{Reproducibility and traceability}
+
+The implementations use Python, NumPy, and Matplotlib. From the
+repository root, run
+\begin{verbatim}
+python hw2/src/run_problem1.py
+python hw2/src/run_problem2.py
+python hw2/src/run_problem3.py
+python -m unittest discover -s hw2/tests -v
+\end{verbatim}
+Problem 1 uses seed 20260705 and writes
+\texttt{hw2/results/problem1\_2026\_27\_summary.csv}, together with
+its trajectory PNG files under \texttt{hw2/figures/}. Problem 2 uses
+seeds 20262721--20262723 and writes the single-return,
+particle-return, node-time-series, and endpoint-count CSV files under
+\texttt{hw2/results/}; its two figures use the filenames in
+Figures~\ref{fig:p2-counts} and~\ref{fig:p2-stationary}. Problem 3
+uses seeds 20260904--20260906 and writes trajectory, near-threshold,
+routing-capacity, and analytical-summary CSV files under
+\texttt{hw2/results/}; its three figures use the filenames in
+Figures~\ref{fig:p3-proportional},~\ref{fig:p3-fixed}, and
+~\ref{fig:p3-above}. All random seeds, run counts, horizons, and
+analytical targets are also declared in the corresponding scripts and
+result files. The Problem 2 and 3 scripts do not depend on outputs
+from Problem 1.
+
+\end{document}
