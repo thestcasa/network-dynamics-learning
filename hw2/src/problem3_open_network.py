@@ -2,7 +2,7 @@
 
 Matrix convention: Lambda_open[i, j] is the rate from source node i to
 destination node j. External arrivals enter node o. The assignment gives node d
-a service clock of 7/4 even though row d of Lambda_open is zero.
+a service clock of 2 even though row d of Lambda_open is zero.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ def open_network_components(lambda_open):
     lambda_open = np.asarray(lambda_open, dtype=float)
     omega = lambda_open @ np.ones(lambda_open.shape[0])
     omega = omega.astype(float)
-    omega[-1] = 7.0 / 4.0
+    omega[-1] = 2.0
 
     p_jump = np.zeros_like(lambda_open, dtype=float)
     row_sums = lambda_open @ np.ones(lambda_open.shape[0])
@@ -164,23 +164,19 @@ def total_population_slope(sample_times, counts, start_fraction=0.5):
     return float(slope)
 
 
-def theoretical_loads(lambda_value):
-    """Return fixed-rate traffic loads implied by the acyclic routing graph."""
-    return np.array(
-        [
-            lambda_value,
-            lambda_value / 2.0,
-            5.0 * lambda_value / 8.0,
-            3.0 * lambda_value / 4.0,
-            lambda_value,
-        ],
-        dtype=float,
-    )
+def theoretical_loads(lambda_open, lambda_value):
+    """Solve v = lambda e_o + P^T v, including the c-to-a feedback."""
+    _, routing, _ = open_network_components(lambda_open)
+    incoming = np.zeros(len(routing))
+    incoming[0] = lambda_value
+    return np.linalg.solve(np.eye(len(routing)) - routing.T, incoming)
 
 
-def fixed_rate_capacity(omega):
+def fixed_rate_capacity(lambda_open, omega=None):
     """Return the bottleneck capacity for the fixed-rate network."""
-    load_per_unit_lambda = theoretical_loads(1.0)
+    if omega is None:
+        omega, _, _ = open_network_components(lambda_open)
+    load_per_unit_lambda = theoretical_loads(lambda_open, 1.0)
     ratios = omega / load_per_unit_lambda
     return float(np.min(ratios)), int(np.argmin(ratios)), ratios
 
