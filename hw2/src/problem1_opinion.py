@@ -1,176 +1,194 @@
-"""Problem 1 French-DeGroot opinion dynamics routines."""
+"""Discrete-time opinion dynamics for the 2026–27 Problem 1 graph.
+
+Rows describe outgoing edges: P[i, j] is the weight node i assigns to j.
+"""
 
 from __future__ import annotations
 
+from collections import deque
+from math import gcd
+
 import numpy as np
 
-from problem1_single_ctmc import exit_rates
+
+NODES = tuple(range(1, 8))
+EDGES = (
+    (1, 2), (1, 3), (2, 3), (3, 1), (3, 4),
+    (4, 1), (4, 5), (4, 7), (5, 6), (5, 7),
+    (6, 7), (7, 4), (7, 5),
+)
+REMOVE_B = ((3, 4), (7, 4))
+REMOVE_C = ((4, 1), (5, 7), (7, 5))
+INNATE = np.array([1., 0., -1., 1., 0., 2., -1.])
 
 
-def laplacian(lambda_matrix):
-    """Return L = diag(Lambda @ 1) - Lambda for dx/dt = -L x."""
-    lam = np.asarray(lambda_matrix, dtype=float)
-    return np.diag(exit_rates(lam)) - lam
+def weight_matrix(edges=EDGES):
+    """Construct the seven-node unit-weight adjacency matrix."""
+    weights = np.zeros((7, 7), dtype=float)
+    for source, target in edges:
+        if source not in NODES or target not in NODES or source == target:
+            raise ValueError(f"invalid edge {(source, target)}")
+        weights[source - 1, target - 1] = 1.0
+    return weights
 
 
-def left_consensus_vector(lambda_matrix, component=None):
-    """Return normalized nonnegative left nullvector pi^T L = 0.
+def remove_edges(weights, edges):
+    """Remove directed edges from a copy, checking the requested edges exist."""
+    result = np.array(weights, dtype=float, copy=True)
+    for source, target in edges:
+        if result[source - 1, target - 1] <= 0:
+            raise ValueError(f"edge {(source, target)} is absent")
+        result[source - 1, target - 1] = 0.0
+    return result
 
-    If component is given, the vector is computed on that submatrix and expanded
-    to the full node set with zeros outside the component.
-    """
-    lam = np.asarray(lambda_matrix, dtype=float)
-    n = lam.shape[0]
-    if component is None:
-        indices = list(range(n))
-    else:
-        indices = list(component)
-    sub_l = laplacian(lam[np.ix_(indices, indices)])
-    m = len(indices)
-    system = sub_l.T.copy()
-    rhs = np.zeros(m)
-    system[-1, :] = 1.0
+
+def normalized_weights(weights):
+    """Return row-stochastic P; every node must have an outgoing edge."""
+    weights = np.asarray(weights, dtype=float)
+    if weights.shape != (7, 7) or np.any(weights < 0):
+        raise ValueError("expected a nonnegative 7-by-7 matrix")
+    degree = weights.sum(axis=1)
+    if np.any(degree == 0):
+        raise ValueError("every node needs a positive outgoing weight")
+    return weights / degree[:, None]
+
+
+def stationary_weights(p):
+    """Return the stationary row vector of an irreducible stochastic matrix."""
+    p = np.asarray(p, dtype=float)
+    n = len(p)
+    system = p.T - np.eye(n)
+    system[-1] = 1.0
+    rhs = np.zeros(n)
     rhs[-1] = 1.0
-    weights = np.linalg.solve(system, rhs)
-    weights[np.abs(weights) < 1e-12] = 0.0
-    weights = weights / weights.sum()
-    full = np.zeros(n, dtype=float)
-    for local, global_index in enumerate(indices):
-        full[global_index] = weights[local]
-    return full
+    return np.linalg.solve(system, rhs)
 
 
-def matrix_exponential_action(matrix, vector, times):
-    """Compute exp(matrix * t) @ vector for each t using eigendecomposition."""
-    eigenvalues, eigenvectors = np.linalg.eig(matrix)
-    coeffs = np.linalg.solve(eigenvectors, vector)
-    trajectories = []
-    for time in times:
-        value = eigenvectors @ (np.exp(eigenvalues * time) * coeffs)
-        trajectories.append(np.real_if_close(value, tol=1000).real)
-    return np.vstack(trajectories)
-
-
-def simulate_fdg(lambda_matrix, x0, times):
-    """Simulate continuous-time French-DeGroot dx/dt = -L x."""
-    return matrix_exponential_action(-laplacian(lambda_matrix), np.asarray(x0, dtype=float), times)
-
-
-def remove_edges(lambda_matrix, node_to_index, edges):
-    """Return a copy of Lambda with the directed edge weights set to zero."""
-    modified = np.array(lambda_matrix, dtype=float, copy=True)
-    for source, destination in edges:
-        modified[node_to_index[source], node_to_index[destination]] = 0.0
-    return modified
-
-
-def adjacency(lambda_matrix, tol=1e-12):
-    """Return adjacency lists for positive Lambda[i, j]."""
-    lam = np.asarray(lambda_matrix, dtype=float)
-    return [[j for j, value in enumerate(row) if value > tol] for row in lam]
-
-
-def strongly_connected_components(lambda_matrix):
-    """Compute SCCs with Tarjan's algorithm."""
-    graph = adjacency(lambda_matrix)
+def strongly_connected_components(weights):
+    """Return SCCs as tuples of one-based node labels."""
+    graph = [[j for j in range(7) if weights[i, j] > 0] for i in range(7)]
     index = 0
+    indices = {}
+    low = {}
     stack = []
     on_stack = set()
-    indices = {}
-    lowlinks = {}
     components = []
 
     def visit(node):
         nonlocal index
-        indices[node] = index
-        lowlinks[node] = index
+        indices[node] = low[node] = index
         index += 1
         stack.append(node)
         on_stack.add(node)
-
-        for neighbor in graph[node]:
-            if neighbor not in indices:
-                visit(neighbor)
-                lowlinks[node] = min(lowlinks[node], lowlinks[neighbor])
-            elif neighbor in on_stack:
-                lowlinks[node] = min(lowlinks[node], indices[neighbor])
-
-        if lowlinks[node] == indices[node]:
+        for nxt in graph[node]:
+            if nxt not in indices:
+                visit(nxt)
+                low[node] = min(low[node], low[nxt])
+            elif nxt in on_stack:
+                low[node] = min(low[node], indices[nxt])
+        if low[node] == indices[node]:
             component = []
             while True:
                 item = stack.pop()
                 on_stack.remove(item)
-                component.append(item)
+                component.append(item + 1)
                 if item == node:
                     break
-            components.append(sorted(component))
+            components.append(tuple(sorted(component)))
 
-    for node in range(len(graph)):
+    for node in range(7):
         if node not in indices:
             visit(node)
-    return sorted(components, key=lambda comp: (comp[0], len(comp)))
+    return tuple(sorted(components))
 
 
-def sink_components(lambda_matrix):
-    """Return SCCs with no outgoing edges to another SCC."""
-    components = strongly_connected_components(lambda_matrix)
-    component_of = {}
-    for idx, comp in enumerate(components):
-        for node in comp:
-            component_of[node] = idx
-    graph = adjacency(lambda_matrix)
-    sinks = []
-    for idx, comp in enumerate(components):
-        outgoing = False
-        for node in comp:
-            for neighbor in graph[node]:
-                if component_of[neighbor] != idx:
-                    outgoing = True
-                    break
-            if outgoing:
-                break
-        if not outgoing:
-            sinks.append(comp)
-    return sinks
+def terminal_components(weights):
+    """Return SCCs without edges leading outside the component."""
+    components = strongly_connected_components(weights)
+    return tuple(
+        comp for comp in components
+        if all(weights[node - 1, target - 1] == 0
+               for node in comp for target in NODES if target not in comp)
+    )
 
 
-def reaches_component(lambda_matrix, start, component):
-    """Return whether start can reach any node in component."""
-    targets = set(component)
-    graph = adjacency(lambda_matrix)
-    seen = {start}
-    stack = [start]
-    while stack:
-        node = stack.pop()
-        if node in targets:
-            return True
-        for neighbor in graph[node]:
-            if neighbor not in seen:
-                seen.add(neighbor)
-                stack.append(neighbor)
-    return False
+def component_period(weights, component):
+    """Compute an SCC's period from gcd of depth differences on its edges."""
+    indices = {node - 1 for node in component}
+    root = next(iter(indices))
+    depth = {root: 0}
+    queue = deque([root])
+    while queue:
+        node = queue.popleft()
+        for nxt in indices:
+            if weights[node, nxt] > 0 and nxt not in depth:
+                depth[nxt] = depth[node] + 1
+                queue.append(nxt)
+    period = 0
+    for node in indices:
+        for nxt in indices:
+            if weights[node, nxt] > 0:
+                period = gcd(period, depth[node] + 1 - depth[nxt])
+    return abs(period)
 
 
-def graph_summary(lambda_matrix, node_names):
-    """Summarize SCCs, sink SCCs, and consensus condition."""
-    sccs = strongly_connected_components(lambda_matrix)
-    sinks = sink_components(lambda_matrix)
-    sink_reachable_from_all = []
-    for sink in sinks:
-        sink_reachable_from_all.append(
-            all(
-                reaches_component(lambda_matrix, node, sink)
-                for node in range(len(node_names))
-            )
-        )
-    return {
-        "sccs": [[node_names[i] for i in comp] for comp in sccs],
-        "sink_components": [[node_names[i] for i in comp] for comp in sinks],
-        "num_sink_components": len(sinks),
-        "single_sink_reachable_from_all": len(sinks) == 1 and bool(sink_reachable_from_all[0]),
-    }
+def simulate_degroot(p, x0, steps):
+    """Return x(0),...,x(steps) under x(t+1)=P x(t)."""
+    values = np.empty((steps + 1, 7), dtype=float)
+    values[0] = np.asarray(x0, dtype=float)
+    for t in range(steps):
+        values[t + 1] = p @ values[t]
+    return values
 
 
-def asymptotic_state(lambda_matrix, x0):
-    """Approximate the asymptotic state by evaluating exp(-Lt)x0 at large t."""
-    return simulate_fdg(lambda_matrix, x0, np.array([250.0]))[0]
+def simulate_friedkin_johnsen(p, y, alpha, x0, steps):
+    """Return FJ trajectories for a vector of node-specific stubbornness."""
+    alpha = np.asarray(alpha, dtype=float)
+    if alpha.shape != (7,) or np.any((alpha < 0) | (alpha > 1)):
+        raise ValueError("alpha must contain seven values in [0, 1]")
+    values = np.empty((steps + 1, 7), dtype=float)
+    values[0] = np.asarray(x0, dtype=float)
+    for t in range(steps):
+        values[t + 1] = alpha * y + (1 - alpha) * (p @ values[t])
+    return values
+
+
+def friedkin_johnsen_fixed_point(p, y, alpha):
+    """Solve the FJ fixed point when the solution is unique."""
+    alpha = np.asarray(alpha, dtype=float)
+    return np.linalg.solve(np.eye(7) - (1 - alpha)[:, None] * p, alpha * y)
+
+
+def case_b_limit(x0):
+    """Exact limit formula for graph b, ordered by nodes 1 through 7."""
+    x = np.asarray(x0, dtype=float)
+    left = (2 * x[0] + x[1] + 2 * x[2]) / 5
+    right = (2 * x[4] + x[5] + 2 * x[6]) / 5
+    return np.array([left, left, left, (left + 2 * right) / 3,
+                     right, right, right])
+
+
+def case_c_phase_values(x0):
+    """Even-time limits on cyclic classes {4,6} and {5,7}."""
+    x = np.asarray(x0, dtype=float)
+    return (2 * x[3] + x[5]) / 3, (x[4] + 2 * x[6]) / 3
+
+
+def case_c_cycle(p, x0):
+    """Return the even and odd limiting states of the period-two graph.
+
+    The terminal class retains its two phase averages. Transient nodes are
+    determined by the fixed-point equation for P squared.
+    """
+    a, b = case_c_phase_values(x0)
+    even = np.empty(7)
+    even[[3, 5]] = a
+    even[[4, 6]] = b
+    squared = p @ p
+    transient = [0, 1, 2]
+    terminal = [3, 4, 5, 6]
+    even[transient] = np.linalg.solve(
+        np.eye(3) - squared[np.ix_(transient, transient)],
+        squared[np.ix_(transient, terminal)] @ even[terminal],
+    )
+    return even, p @ even
