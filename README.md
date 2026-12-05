@@ -121,7 +121,7 @@ python hw2/src/run_problem3.py
 python -m unittest discover -s hw2/tests -v
 ```
 
-Problem 1 uses discrete-time French-DeGroot and Friedkin-Johnsen dynamics. Problem 2 simulates single-particle returns, 100 independent particles, and 100-particle node counts. Problem 3 simulates proportional and fixed service, including a run above the fixed-rate threshold and routing optimization. Each script is independent and writes its current results to `hw2/results/` and figures to `hw2/figures/`. The report source and submitted PDF are managed separately from this repository.
+Problem 1 uses discrete-time French-DeGroot and Friedkin-Johnsen dynamics. Problem 2 simulates single-particle returns, 100 independent particles, and 100-particle node counts. Problem 3 simulates proportional and fixed service, including a run above the fixed-rate threshold and routing optimization. Each script is independent and writes its current results to `hw2/results/` and figures to `hw2/figures/`. The editable report is `hw2/main.tex`; after regenerating the figures, compile it from the repository root with `pdflatex hw2/main.tex` twice. The final PDF is prepared for separate submission.
 
 ### Homework 3
 
